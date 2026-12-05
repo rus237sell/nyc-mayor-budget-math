@@ -1,0 +1,13 @@
+albany_outcome,cost_case,revenue_base_$M,operating_cost_$M,operating_shortfall_$M,operating_uplift_%,operating_multiple,covers_operating,all_pledge_cost_$M,all_pledge_shortfall_$M,all_pledge_uplift_%,all_pledge_multiple,covers_all_pledges
+Both Albany taxes approved,campaign,10000,7760,-2240,-22.4,0.78,Yes,17760,7760,77.6,1.78,No
+Both Albany taxes approved,mid,10000,11210.0,1210.0,12.1,1.12,No,21210.0,11210.0,112.1,2.12,No
+Both Albany taxes approved,analyst_high,10000,14660,4660,46.6,1.47,No,24660,14660,146.6,2.47,No
+Corp tax only,campaign,6000,7760,1760,29.33,1.29,No,17760,11760,196.0,2.96,No
+Corp tax only,mid,6000,11210.0,5210.0,86.83,1.87,No,21210.0,15210.0,253.5,3.54,No
+Corp tax only,analyst_high,6000,14660,8660,144.33,2.44,No,24660,18660,311.0,4.11,No
+Income tax only,campaign,5000,7760,2760,55.2,1.55,No,17760,12760,255.2,3.55,No
+Income tax only,mid,5000,11210.0,6210.0,124.2,2.24,No,21210.0,16210.0,324.2,4.24,No
+Income tax only,analyst_high,5000,14660,9660,193.2,2.93,No,24660,19660,393.2,4.93,No
+Neither Albany tax approved,campaign,1000,7760,6760,676.0,7.76,No,17760,16760,1676.0,17.76,No
+Neither Albany tax approved,mid,1000,11210.0,10210.0,1021.0,11.21,No,21210.0,20210.0,2021.0,21.21,No
+Neither Albany tax approved,analyst_high,1000,14660,13660,1366.0,14.66,No,24660,23660,2366.0,24.66,No

@@ -445,6 +445,50 @@ def concentration_summary():
     }
 
 
+def uplift_rows():
+    """Required-revenue-uplift lens (v12).
+
+    Earlier cuts ask whether pledged revenue covers the pledges
+    (coverage, realization, Albany outcomes). None asks the inverse:
+    by how much would each Albany outcome's revenue base have to grow
+    -- beyond what was pledged -- to actually cover the costs? At mid
+    estimates even full Albany approval needs a +12.1% uplift for
+    operating pledges and +112.1% for all pledges; corp-only needs
+    +86.8% / +253.5%, income-only +124.2% / +324.2%, and with neither
+    tax the base would have to grow 11.2x for operating costs alone
+    (21.2x for all pledges). Only one cell needs no uplift at all:
+    both taxes approved against campaign-figure operating costs,
+    which has a $2,240M surplus (-22.4%). A negative uplift is that
+    surplus, expressed as a share of the outcome's base.
+    """
+    op_low, op_high = annual_costs(kind="operating")
+    cost_low, cost_high = annual_costs()
+    cases = [
+        ("campaign", op_low, cost_low),
+        ("mid", (op_low + op_high) / 2, (cost_low + cost_high) / 2),
+        ("analyst_high", op_high, cost_high),
+    ]
+    rows = []
+    for label, base in albany_outcome_totals():
+        for case, op_cost, all_cost in cases:
+            rows.append({
+                "albany_outcome": label,
+                "cost_case": case,
+                "revenue_base_$M": base,
+                "operating_cost_$M": op_cost,
+                "operating_shortfall_$M": op_cost - base,
+                "operating_uplift_%": round((op_cost - base) / base * 100, 2),
+                "operating_multiple": round(op_cost / base, 2),
+                "covers_operating": "Yes" if base >= op_cost else "No",
+                "all_pledge_cost_$M": all_cost,
+                "all_pledge_shortfall_$M": all_cost - base,
+                "all_pledge_uplift_%": round((all_cost - base) / base * 100, 2),
+                "all_pledge_multiple": round(all_cost / base, 2),
+                "covers_all_pledges": "Yes" if base >= all_cost else "No",
+            })
+    return rows
+
+
 def main():
     cost_low, cost_high = annual_costs()
     revenue = proposed_revenue()
@@ -681,6 +725,16 @@ def main():
     conc_by_item = {r["item"]: r for r in conc_rows}
     cc_conc = conc_by_item["Universal childcare (6wk-5yr)"]
 
+    # ---- v12 cut: required revenue uplift per Albany outcome ----
+    up_rows = uplift_rows()
+    up_path = os.path.join(HERE, "uplift.csv")
+    with open(up_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(up_rows[0].keys()))
+        w.writeheader()
+        w.writerows(up_rows)
+    up_mid = {r["albany_outcome"]: r for r in up_rows
+              if r["cost_case"] == "mid"}
+
     fig5, ax5 = plt.subplots(figsize=(8, 3.8))
     rev_labels = [f"{r['realization_%']}%" for r in revenue_rows]
     rev_vals = [r["realized_revenue_$M"] / 1000 for r in revenue_rows]
@@ -878,6 +932,36 @@ def main():
     fig11.tight_layout()
     fig11.savefig(os.path.join(HERE, "results_concentration.png"), dpi=120)
     plt.close(fig11)
+
+    # Uplift chart: mid-case shortfall ($B) per Albany outcome for
+    # operating and all pledges; negative is a surplus.
+    fig12, ax12 = plt.subplots(figsize=(9, 4.4))
+    labels12 = [label.replace(" approved", "").replace(" Albany tax", "")
+                for label, _ in albany_outcome_totals()]
+    x12 = range(len(labels12))
+    op_short = [up_mid[label]["operating_shortfall_$M"] / 1000
+                for label, _ in albany_outcome_totals()]
+    all_short = [up_mid[label]["all_pledge_shortfall_$M"] / 1000
+                 for label, _ in albany_outcome_totals()]
+    ax12.bar([i - 0.2 for i in x12], op_short, width=0.4,
+             color="#1f4e79", label="Operating pledges (mid)")
+    ax12.bar([i + 0.2 for i in x12], all_short, width=0.4,
+             color="#b00020", alpha=0.6, label="All pledges (mid)")
+    ax12.axhline(0, color="black", linewidth=0.8)
+    for i, v in enumerate(op_short):
+        ax12.text(i - 0.2, v + (0.5 if v >= 0 else -1.2), f"${v:.1f}B",
+                  ha="center", fontsize=8)
+    for i, v in enumerate(all_short):
+        ax12.text(i + 0.2, v + 0.5, f"${v:.1f}B", ha="center", fontsize=8)
+    ax12.set_xticks(list(x12))
+    ax12.set_xticklabels(labels12, fontsize=9)
+    ax12.set_ylabel("Revenue shortfall at mid estimates ($B; <0 = surplus)")
+    ax12.set_title("How much more revenue each Albany outcome needs\n"
+                   "beyond what was pledged (mid cost estimates)")
+    ax12.legend(loc="upper left", fontsize=9)
+    fig12.tight_layout()
+    fig12.savefig(os.path.join(HERE, "results_uplift.png"), dpi=120)
+    plt.close(fig12)
 
     fig4, ax4 = plt.subplots(figsize=(8, 3.8))
     cc_labels = [r["childcare_case"] for r in childcare_rows]
@@ -1161,15 +1245,33 @@ def main():
           f"operating costs. Only "
           f"{conc['pledges_with_a_published_range']} of 6 pledges carry "
           f"a published low-to-high range at all.")
+    print()
+    print("--- Required revenue uplift (mid cost estimates) ---")
+    for label, _base in albany_outcome_totals():
+        r = up_mid[label]
+        print(f"{label}: operating shortfall "
+              f"${r['operating_shortfall_$M']/1000:.2f}B "
+              f"({r['operating_uplift_%']:+.1f}% uplift, "
+              f"{r['operating_multiple']:.2f}x the base); all pledges "
+              f"${r['all_pledge_shortfall_$M']/1000:.2f}B "
+              f"({r['all_pledge_uplift_%']:+.1f}%, "
+              f"{r['all_pledge_multiple']:.2f}x)")
+    print(f"Even with both taxes approved, mid-estimate operating "
+          f"costs need "
+          f"{up_mid['Both Albany taxes approved']['operating_uplift_%']:+.1f}% "
+          f"more revenue than pledged, and all pledges need "
+          f"{up_mid['Both Albany taxes approved']['all_pledge_uplift_%']:+.1f}%. "
+          f"The only no-uplift cell in the grid is both taxes against "
+          f"campaign-figure operating costs.")
     print("Sources: SOURCES.md (results.csv, scenarios.csv, sensitivity.csv,")
     print("childcare_sensitivity.csv, revenue_sensitivity.csv,")
     print("joint_sensitivity.csv, childcare_albany.csv, horizon.csv,")
-    print("per_household.csv, budget_share.csv, concentration.csv, results.png, results_operating.png,")
+    print("per_household.csv, budget_share.csv, concentration.csv, uplift.csv, results.png, results_operating.png,")
     print("results_sensitivity.png,")
     print("results_childcare.png, results_revenue.png, results_joint.png,")
     print("results_childcare_albany.png, results_horizon.png,")
     print("results_per_household.png, results_budget_share.png,")
-    print("results_concentration.png written).")
+    print("results_concentration.png, results_uplift.png written).")
 
 
 if __name__ == "__main__":

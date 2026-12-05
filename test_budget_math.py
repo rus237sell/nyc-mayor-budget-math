@@ -398,5 +398,73 @@ class TestConcentration(unittest.TestCase):
             self.assertEqual(self.by_item[label]["swing_$M"], 0)
 
 
+class TestUplift(unittest.TestCase):
+    def setUp(self):
+        self.rows = bm.uplift_rows()
+        self.by_key = {(r["albany_outcome"], r["cost_case"]): r
+                       for r in self.rows}
+
+    def test_shape(self):
+        self.assertEqual(len(self.rows), 12)  # 4 outcomes x 3 cost cases
+
+    def test_only_one_cell_needs_no_uplift(self):
+        covered = [r for r in self.rows if r["covers_operating"] == "Yes"]
+        self.assertEqual(len(covered), 1)
+        self.assertEqual(covered[0]["albany_outcome"],
+                         "Both Albany taxes approved")
+        self.assertEqual(covered[0]["cost_case"], "campaign")
+        self.assertEqual(covered[0]["operating_shortfall_$M"], -2240)
+        self.assertEqual(covered[0]["operating_uplift_%"], -22.4)
+        self.assertFalse(any(r["covers_all_pledges"] == "Yes"
+                             for r in self.rows))
+
+    def test_both_taxes_mid(self):
+        r = self.by_key[("Both Albany taxes approved", "mid")]
+        self.assertEqual(r["operating_uplift_%"], 12.1)
+        self.assertEqual(r["operating_multiple"], 1.12)
+        self.assertEqual(r["all_pledge_uplift_%"], 112.1)
+        self.assertEqual(r["all_pledge_multiple"], 2.12)
+
+    def test_partial_outcomes_mid(self):
+        corp = self.by_key[("Corp tax only", "mid")]
+        self.assertEqual(corp["operating_uplift_%"], 86.83)
+        self.assertEqual(corp["all_pledge_uplift_%"], 253.5)
+        income = self.by_key[("Income tax only", "mid")]
+        self.assertEqual(income["operating_uplift_%"], 124.2)
+        self.assertEqual(income["all_pledge_uplift_%"], 324.2)
+
+    def test_neither_mid_multiples(self):
+        r = self.by_key[("Neither Albany tax approved", "mid")]
+        self.assertEqual(r["operating_multiple"], 11.21)
+        self.assertEqual(r["all_pledge_multiple"], 21.21)
+        self.assertEqual(r["operating_shortfall_$M"], 10210.0)
+
+    def test_uplift_grows_as_base_shrinks_and_costs_rise(self):
+        for case in ("campaign", "mid", "analyst_high"):
+            ups = [r["operating_uplift_%"] for r in self.rows
+                   if r["cost_case"] == case]
+            self.assertEqual(ups, sorted(ups))
+        for label, _ in bm.albany_outcome_totals():
+            ups = [self.by_key[(label, c)]["operating_uplift_%"]
+                   for c in ("campaign", "mid", "analyst_high")]
+            self.assertEqual(ups, sorted(ups))
+
+    def test_multiple_is_one_plus_uplift(self):
+        for r in self.rows:
+            self.assertAlmostEqual(
+                r["operating_multiple"],
+                1 + r["operating_uplift_%"] / 100, delta=0.011)
+            self.assertAlmostEqual(
+                r["all_pledge_multiple"],
+                1 + r["all_pledge_uplift_%"] / 100, delta=0.011)
+
+    def test_shortfall_is_cost_minus_base(self):
+        for r in self.rows:
+            self.assertEqual(r["operating_shortfall_$M"],
+                             r["operating_cost_$M"] - r["revenue_base_$M"])
+            self.assertEqual(r["all_pledge_shortfall_$M"],
+                             r["all_pledge_cost_$M"] - r["revenue_base_$M"])
+
+
 if __name__ == "__main__":
     unittest.main()
