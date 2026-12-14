@@ -1,0 +1,5 @@
+step,revenue_line,albany_required,amount_$M,cumulative_$M,share_of_pledged_%,cumulative_coverage_operating_mid_%,cumulative_coverage_all_mid_%,residual_operating_mid_$M,residual_all_mid_$M
+0,No pledged revenue,n/a,0,0,0.0,0.0,0.0,11210.0,21210.0
+1,Corp tax 7.5% -> 11.5%,Yes,5000,5000,50.0,44.6,23.57,6210.0,16210.0
+2,2% income tax on $1M+ earners,Yes,4000,9000,40.0,80.29,42.43,2210.0,12210.0
+3,Fines/waste collection,No,1000,10000,10.0,89.21,47.15,1210.0,11210.0

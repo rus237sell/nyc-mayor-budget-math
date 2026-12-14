@@ -489,6 +489,74 @@ def uplift_rows():
     return rows
 
 
+def revenue_waterfall_rows():
+    """Revenue waterfall / dependency lens (v13).
+
+    Earlier cuts total the revenue or vary it by Albany outcome and
+    realization; none shows the funding build step by step, or how
+    concentrated the revenue side itself is. Adding the lines largest
+    first: the corp tax alone ($5,000M) covers 44.60% of mid-estimate
+    operating costs, corp + income ($9,000M) covers 80.29%, and even
+    all three lines ($10,000M) reach only 89.21% of operating costs
+    at mid estimates (47.15% of all pledges) -- a $1,210M operating
+    residual remains after every pledged line is in. The revenue is
+    as concentrated as the costs: three lines, shares 50/40/10, an
+    HHI of 4,200, the top two (both Albany-dependent) at 90.00%, and
+    the only city-controlled line at 10.00%. So the plan does not
+    fail for lack of lines; it fails because the full stack still
+    falls short at mid costs and 90% of the stack is one decision
+    in Albany away.
+    """
+    op_low, op_high = annual_costs(kind="operating")
+    cost_low, cost_high = annual_costs()
+    op_mid = (op_low + op_high) / 2
+    cost_mid = (cost_low + cost_high) / 2
+    total = proposed_revenue()
+    rows = [{
+        "step": 0,
+        "revenue_line": "No pledged revenue",
+        "albany_required": "n/a",
+        "amount_$M": 0,
+        "cumulative_$M": 0,
+        "share_of_pledged_%": 0.0,
+        "cumulative_coverage_operating_mid_%": 0.0,
+        "cumulative_coverage_all_mid_%": 0.0,
+        "residual_operating_mid_$M": op_mid,
+        "residual_all_mid_$M": cost_mid,
+    }]
+    cumulative = 0
+    ordered = sorted(REVENUE, key=lambda r: r[1], reverse=True)
+    for i, (label, amount, albany_required, _note) in enumerate(ordered, 1):
+        cumulative += amount
+        rows.append({
+            "step": i,
+            "revenue_line": label,
+            "albany_required": "Yes" if albany_required else "No",
+            "amount_$M": amount,
+            "cumulative_$M": cumulative,
+            "share_of_pledged_%": round(amount / total * 100, 2),
+            "cumulative_coverage_operating_mid_%": round(cumulative / op_mid * 100, 2),
+            "cumulative_coverage_all_mid_%": round(cumulative / cost_mid * 100, 2),
+            "residual_operating_mid_$M": op_mid - cumulative,
+            "residual_all_mid_$M": cost_mid - cumulative,
+        })
+    return rows
+
+
+def revenue_concentration_summary():
+    """HHI and top shares for the revenue lines, plus Albany split."""
+    total = proposed_revenue()
+    shares = sorted((r[1] / total * 100 for r in REVENUE), reverse=True)
+    return {
+        "revenue_hhi": round(sum(s * s for s in shares), 1),
+        "revenue_top1_share_%": round(shares[0], 2),
+        "revenue_top2_share_%": round(sum(shares[:2]), 2),
+        "albany_share_%": round(proposed_revenue(albany_required=True) / total * 100, 2),
+        "city_share_%": round(proposed_revenue(albany_required=False) / total * 100, 2),
+        "revenue_lines": len(REVENUE),
+    }
+
+
 def main():
     cost_low, cost_high = annual_costs()
     revenue = proposed_revenue()
@@ -735,6 +803,15 @@ def main():
     up_mid = {r["albany_outcome"]: r for r in up_rows
               if r["cost_case"] == "mid"}
 
+    # ---- v13 cut: revenue waterfall, largest line first ----
+    wf_rows = revenue_waterfall_rows()
+    wf_path = os.path.join(HERE, "waterfall.csv")
+    with open(wf_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(wf_rows[0].keys()))
+        w.writeheader()
+        w.writerows(wf_rows)
+    rev_conc = revenue_concentration_summary()
+
     fig5, ax5 = plt.subplots(figsize=(8, 3.8))
     rev_labels = [f"{r['realization_%']}%" for r in revenue_rows]
     rev_vals = [r["realized_revenue_$M"] / 1000 for r in revenue_rows]
@@ -962,6 +1039,29 @@ def main():
     fig12.tight_layout()
     fig12.savefig(os.path.join(HERE, "results_uplift.png"), dpi=120)
     plt.close(fig12)
+
+    # Waterfall chart: cumulative revenue as each line is added,
+    # against mid-estimate operating and all-pledge costs.
+    fig13, ax13 = plt.subplots(figsize=(9, 4.4))
+    wf_steps = [r["revenue_line"].split(" (")[0] for r in wf_rows]
+    wf_cum = [r["cumulative_$M"] / 1000 for r in wf_rows]
+    bars13 = ax13.bar(wf_steps, wf_cum, color="#1f4e79")
+    for b, v in zip(bars13, wf_cum):
+        ax13.text(b.get_x() + b.get_width() / 2, v + 0.4, f"${v:.1f}B",
+                  ha="center", va="bottom", fontsize=9)
+    op_mid_val = (op_low + op_high) / 2 / 1000
+    all_mid_val = (cost_low + cost_high) / 2 / 1000
+    ax13.axhline(op_mid_val, color="#b00020", linestyle="--", linewidth=1.5,
+                 label=f"Operating pledges (mid): ${op_mid_val:.1f}B")
+    ax13.axhline(all_mid_val, color="#555555", linestyle=":", linewidth=1.5,
+                 label=f"All pledges (mid): ${all_mid_val:.1f}B")
+    ax13.set_ylabel("Cumulative pledged revenue ($B)")
+    ax13.set_title("The revenue stack, largest line first, still falls short\n"
+                   "at mid cost estimates (residual $1.2B operating)")
+    ax13.legend(loc="upper left", fontsize=9)
+    fig13.tight_layout()
+    fig13.savefig(os.path.join(HERE, "results_waterfall.png"), dpi=120)
+    plt.close(fig13)
 
     fig4, ax4 = plt.subplots(figsize=(8, 3.8))
     cc_labels = [r["childcare_case"] for r in childcare_rows]
@@ -1263,15 +1363,34 @@ def main():
           f"{up_mid['Both Albany taxes approved']['all_pledge_uplift_%']:+.1f}%. "
           f"The only no-uplift cell in the grid is both taxes against "
           f"campaign-figure operating costs.")
+    print()
+    print("--- Revenue waterfall / dependency (mid cost estimates) ---")
+    for r in wf_rows[1:]:
+        print(f"Step {r['step']}: +{r['revenue_line']} "
+              f"${r['amount_$M']/1000:.1f}B -> cumulative "
+              f"${r['cumulative_$M']/1000:.1f}B covers "
+              f"{r['cumulative_coverage_operating_mid_%']:.2f}% of "
+              f"operating (mid), "
+              f"{r['cumulative_coverage_all_mid_%']:.2f}% of all pledges; "
+              f"residual operating "
+              f"${r['residual_operating_mid_$M']/1000:.2f}B")
+    print(f"Revenue concentration: {rev_conc['revenue_lines']} lines, "
+          f"HHI {rev_conc['revenue_hhi']:,.1f}, top line "
+          f"{rev_conc['revenue_top1_share_%']:.2f}%, top two "
+          f"{rev_conc['revenue_top2_share_%']:.2f}% (both Albany), "
+          f"city-controlled just {rev_conc['city_share_%']:.2f}%. Even "
+          f"the full stack leaves a "
+          f"${wf_rows[-1]['residual_operating_mid_$M']/1000:.2f}B "
+          f"operating residual at mid estimates.")
     print("Sources: SOURCES.md (results.csv, scenarios.csv, sensitivity.csv,")
     print("childcare_sensitivity.csv, revenue_sensitivity.csv,")
     print("joint_sensitivity.csv, childcare_albany.csv, horizon.csv,")
-    print("per_household.csv, budget_share.csv, concentration.csv, uplift.csv, results.png, results_operating.png,")
+    print("per_household.csv, budget_share.csv, concentration.csv, uplift.csv, waterfall.csv, results.png, results_operating.png,")
     print("results_sensitivity.png,")
     print("results_childcare.png, results_revenue.png, results_joint.png,")
     print("results_childcare_albany.png, results_horizon.png,")
     print("results_per_household.png, results_budget_share.png,")
-    print("results_concentration.png, results_uplift.png written).")
+    print("results_concentration.png, results_uplift.png, results_waterfall.png written).")
 
 
 if __name__ == "__main__":

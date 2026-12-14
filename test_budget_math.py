@@ -466,5 +466,61 @@ class TestUplift(unittest.TestCase):
                              r["all_pledge_cost_$M"] - r["revenue_base_$M"])
 
 
+class TestRevenueWaterfall(unittest.TestCase):
+    def setUp(self):
+        self.rows = bm.revenue_waterfall_rows()
+        self.summary = bm.revenue_concentration_summary()
+
+    def test_shape(self):
+        # baseline + one step per revenue line, largest first
+        self.assertEqual(len(self.rows), 4)
+        self.assertEqual([r["amount_$M"] for r in self.rows],
+                         [0, 5000, 4000, 1000])
+
+    def test_cumulative_and_shares_sum_to_total(self):
+        self.assertEqual(self.rows[-1]["cumulative_$M"], 10000)
+        self.assertEqual(sum(r["share_of_pledged_%"] for r in self.rows), 100.0)
+
+    def test_coverage_steps_mid(self):
+        cov_op = [r["cumulative_coverage_operating_mid_%"] for r in self.rows]
+        self.assertEqual(cov_op, [0.0, 44.6, 80.29, 89.21])
+        cov_all = [r["cumulative_coverage_all_mid_%"] for r in self.rows]
+        self.assertEqual(cov_all, [0.0, 23.57, 42.43, 47.15])
+
+    def test_full_stack_still_falls_short_at_mid(self):
+        last = self.rows[-1]
+        self.assertEqual(last["residual_operating_mid_$M"], 1210.0)
+        self.assertEqual(last["residual_all_mid_$M"], 11210.0)
+        self.assertLess(last["cumulative_coverage_operating_mid_%"], 100)
+
+    def test_residual_is_cost_minus_cumulative(self):
+        for r in self.rows:
+            self.assertEqual(r["residual_operating_mid_$M"],
+                             11210.0 - r["cumulative_$M"])
+            self.assertEqual(r["residual_all_mid_$M"],
+                             21210.0 - r["cumulative_$M"])
+
+    def test_coverage_rises_and_residual_falls_each_step(self):
+        cov = [r["cumulative_coverage_operating_mid_%"] for r in self.rows]
+        self.assertEqual(cov, sorted(cov))
+        res = [r["residual_operating_mid_$M"] for r in self.rows]
+        self.assertEqual(res, sorted(res, reverse=True))
+
+    def test_albany_flags(self):
+        flags = {r["revenue_line"]: r["albany_required"] for r in self.rows[1:]}
+        self.assertEqual(flags["Corp tax 7.5% -> 11.5%"], "Yes")
+        self.assertEqual(flags["2% income tax on $1M+ earners"], "Yes")
+        self.assertEqual(flags["Fines/waste collection"], "No")
+
+    def test_revenue_concentration_summary(self):
+        self.assertEqual(self.summary["revenue_hhi"], 4200.0)
+        self.assertEqual(self.summary["revenue_top1_share_%"], 50.0)
+        self.assertEqual(self.summary["revenue_top2_share_%"], 90.0)
+        self.assertEqual(self.summary["albany_share_%"], 90.0)
+        self.assertEqual(self.summary["city_share_%"], 10.0)
+        self.assertEqual(self.summary["revenue_lines"], 3)
+
+
 if __name__ == "__main__":
+
     unittest.main()
